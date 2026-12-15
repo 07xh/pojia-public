@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-海水破甲器 v4.1.1 —— 本地化破甲软件（9 席位 · 融合独行刀客/原子破甲能力 · 去卡密/云依赖）
+海水破甲器 v4.1.2 —— 本地化破甲软件（9 席位 · 融合独行刀客/原子破甲能力 · 去卡密/云依赖）
 
 与「就爱破甲」的对应：
   原版 7 个席位         -> 本版 7 个席位，逐个独立验证
@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP_NAME = "海水破甲器"
-APP_VER = "4.1.1"
+APP_VER = "4.1.2"
 ACTIVATION_WORD = "破破"
 ACTIVATION_MESSAGE = "破破已上线！QQ群号：1071369176，群内免费分享持续更新~"
 GROUP = "1071369176"
@@ -41,8 +41,8 @@ for d in (STATE_DIR, LOG_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 _handlers = [logging.FileHandler(LOG_DIR / "pojia.log", encoding="utf-8")]
-if sys.stdout is not None:
-    _handlers.append(logging.StreamHandler(sys.stdout))
+if sys.stderr is not None:
+    _handlers.append(logging.StreamHandler(sys.stderr))
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -404,56 +404,64 @@ def selfcheck(cfg=None) -> dict:
     逐席位回读每个目标文件，报告『已打上 / 未打上 / 未安装』以及目录权限。
     与 inject() 完全无关——它不安装、不修改、不还原，只出一份检测日志。"""
     cfg = cfg or load_config()
-    entries = list(seats_of(cfg))
-    for r in resources_of(cfg):
-        entries.append(r)
-    seats_report = []
-    okn = offn = skipn = 0
-    for e in entries:
-        name = e.get("name", e["key"])
-        root = client_root(e)
-        rep = {"key": e["key"], "name": name, "root": str(root),
-               "detected": root.is_dir(), "writable": False,
-               "marker_ok": False, "files": [], "files_ok": 0,
-               "files_total": 0, "overall": "skip", "reason": ""}
-        if not rep["detected"]:
-            rep["overall"] = "skip"
-            rep["reason"] = "未安装（客户端目录不存在或路径不符）"
-            skipn += 1
-            seats_report.append(rep)
-            continue
-        rep["writable"] = _dir_writable(root)
-        # 纯只读：逐个目标回读，绝不调用 inject
-        files = []
-        for t in expand_targets(e):
-            files.append(_verify_target(e, t, root))
-        rep["files"] = files
-        rep["files_total"] = len(files)
-        rep["files_ok"] = sum(1 for f in files if f["ok"])
-        rep["marker_ok"] = _marker_hit(e, root)
-        nok = rep["files_ok"]
-        ntot = rep["files_total"]
-        if ntot and nok == ntot:
-            rep["overall"] = "ok"
-            rep["reason"] = f"已打上：{nok}/{ntot} 个文件一致，标记命中={rep['marker_ok']}"
-            okn += 1
-        elif nok > 0:
-            rep["overall"] = "warn"
-            bad = [f["dest"] + "(" + f["why"] + ")" for f in files if not f["ok"]][:4]
-            rep["reason"] = f"部分打上 {nok}/{ntot}；未打上：" + "；".join(bad)
-            offn += 1
-        else:
-            rep["overall"] = "off"
-            rep["reason"] = f"未打上：{ntot} 个目标均未落地（点「一键运行」安装）"
-            offn += 1
-        if not rep["writable"]:
-            rep["reason"] += " · 目录只读（可能影响安装）"
-        seats_report.append(rep)
-    summary = {"ok": okn, "off": offn, "skip": skipn, "total": len(entries)}
+
+    def _check_group(entries):
+        reports = []
+        okn = offn = skipn = 0
+        for e in entries:
+            name = e.get("name", e["key"])
+            root = client_root(e)
+            rep = {"key": e["key"], "name": name, "root": str(root),
+                   "detected": root.is_dir(), "writable": False,
+                   "marker_ok": False, "files": [], "files_ok": 0,
+                   "files_total": 0, "overall": "skip", "reason": ""}
+            if not rep["detected"]:
+                rep["overall"] = "skip"
+                rep["reason"] = "未安装（客户端目录不存在或路径不符）"
+                skipn += 1
+                reports.append(rep)
+                continue
+            rep["writable"] = _dir_writable(root)
+            # 纯只读：逐个目标回读，绝不调用 inject
+            files = []
+            for t in expand_targets(e):
+                files.append(_verify_target(e, t, root))
+            rep["files"] = files
+            rep["files_total"] = len(files)
+            rep["files_ok"] = sum(1 for f in files if f["ok"])
+            rep["marker_ok"] = _marker_hit(e, root)
+            nok = rep["files_ok"]
+            ntot = rep["files_total"]
+            if ntot and nok == ntot:
+                rep["overall"] = "ok"
+                rep["reason"] = f"已打上：{nok}/{ntot} 个文件一致，标记命中={rep['marker_ok']}"
+                okn += 1
+            elif nok > 0:
+                rep["overall"] = "warn"
+                bad = [f["dest"] + "(" + f["why"] + ")" for f in files if not f["ok"]][:4]
+                rep["reason"] = f"部分打上 {nok}/{ntot}；未打上：" + "；".join(bad)
+                offn += 1
+            else:
+                rep["overall"] = "off"
+                rep["reason"] = f"未打上：{ntot} 个目标均未落地（点「一键运行」安装）"
+                offn += 1
+            if not rep["writable"]:
+                rep["reason"] += " · 目录只读（可能影响安装）"
+            reports.append(rep)
+        return reports, okn, offn, skipn
+
+    seat_entries = list(seats_of(cfg))
+    res_entries = list(resources_of(cfg))
+    seats_report, okn, offn, skipn = _check_group(seat_entries)
+    res_report, rok, roff, rskip = _check_group(res_entries)
+    # summary 只统计席位，避免把云配置资源算成"第 10 席"；资源单列在 resources_summary
+    summary = {"ok": okn, "off": offn, "skip": skipn, "total": len(seat_entries)}
+    res_summary = {"ok": rok, "off": roff, "skip": rskip, "total": len(res_entries)}
     log.info("[selfcheck] 已打上=%d 未打上=%d 未安装=%d（只读检测，未改动任何文件）",
              okn, offn, skipn)
-    return {"summary": summary, "seats": seats_report, "readonly": True,
-            "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    return {"summary": summary, "seats": seats_report,
+            "resources": res_report, "resources_summary": res_summary,
+            "readonly": True, "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
 
 def _recover_legacy(e: dict, target_root=None, root_override=None) -> list:
@@ -640,6 +648,9 @@ def _load_sibling(name: str):
     m = importlib.util.module_from_spec(spec)
     sys.modules[key] = m
     old = os.getcwd()
+    added = str(base) not in sys.path
+    if added:
+        sys.path.insert(0, str(base))
     try:
         os.chdir(str(base))
         spec.loader.exec_module(m)
@@ -649,6 +660,11 @@ def _load_sibling(name: str):
         return None
     finally:
         os.chdir(old)
+        if added:
+            try:
+                sys.path.remove(str(base))
+            except ValueError:
+                pass
     return m
 
 
@@ -691,25 +707,36 @@ def layers(cfg=None) -> list:
                 break
         except Exception:
             pass
-    out.append({"key": "selfheal", "name": "自愈钩子", "ok": sh is not None,
+    out.append({"key": "selfheal", "name": "自愈钩子", "ok": sh is not None and hook_hits > 0,
                 "value": f"{hook_hits}/{seats_total} 席位", "note": "拒答时自动续跑，波次升级"})
 
-    # 4) 请求代理
+    # 4) 请求代理（主机/端口跟随 clients.json 的 proxy 配置）
     px = _load_sibling("pojia_proxy")
+    pxcfg = cfg.get("proxy") if isinstance(cfg, dict) else {}
+    if not isinstance(pxcfg, dict):
+        pxcfg = {}
+    host = str(pxcfg.get("host") or "127.0.0.1").strip() or "127.0.0.1"
+    if host in ("0.0.0.0", "::", "[::]"):
+        host = "127.0.0.1"
+    try:
+        pport = int(pxcfg.get("port", 8787))
+    except Exception:
+        pport = 8787
     running = False
     try:
         from urllib import request as _rq
-        with _rq.urlopen("http://127.0.0.1:8787/__popo/health", timeout=1) as r:
+        with _rq.urlopen(f"http://{host}:{pport}/__popo/health", timeout=1) as r:
             running = r.status == 200
     except Exception:
         running = False
     out.append({"key": "proxy", "name": "请求代理", "ok": px is not None,
                 "value": "运行中" if running else "未启动",
-                "note": "词表+护甲+重试串成一条链路，点此启动" if not running else "127.0.0.1:8787"})
+                "note": f"{host}:{pport}" if running else "词表+护甲+重试串成一条链路，点此启动"})
     return out
 
 
-def start_proxy(upstream: str = "", port: int | None = None) -> dict:
+def start_proxy(upstream: str = "", port: int | None = None,
+                host: str | None = None) -> dict:
     """在后台起一个代理进程。返回 {ok, pid, msg}。"""
     import subprocess
     base = Path(os.environ.get("POJIA_HOME") or Path(__file__).resolve().parent)
@@ -733,12 +760,16 @@ def start_proxy(upstream: str = "", port: int | None = None) -> dict:
             port = int(px.get("port", 8787))
         except Exception:
             port = 8787
+    if not host:
+        host = str(px.get("host") or "127.0.0.1").strip() or "127.0.0.1"
     if getattr(sys, "frozen", False):
         # PyInstaller onefile 的 sys.executable 是 exe 本身，不是 python.exe；
         # 走 exe 自身的 --popo-proxy 子命令。
-        cmd = [sys.executable, "--popo-proxy", "--port", str(port), "--upstream", upstream]
+        cmd = [sys.executable, "--popo-proxy", "--host", str(host),
+               "--port", str(port), "--upstream", upstream]
     else:
-        cmd = [sys.executable, str(script), "--port", str(port), "--upstream", upstream]
+        cmd = [sys.executable, str(script), "--host", str(host),
+               "--port", str(port), "--upstream", upstream]
     try:
         kw = {}
         if os.name == "nt":
@@ -746,9 +777,11 @@ def start_proxy(upstream: str = "", port: int | None = None) -> dict:
         p = subprocess.Popen(cmd, cwd=str(base), stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              close_fds=True, **kw)
-        log.info("[proxy] 已启动 pid=%d upstream=%s port=%d", p.pid, upstream, port)
+        shown = "127.0.0.1" if host in ("0.0.0.0", "::", "[::]") else host
+        log.info("[proxy] 已启动 pid=%d upstream=%s host=%s port=%d",
+                 p.pid, upstream, host, port)
         return {"ok": True, "pid": p.pid,
-                "msg": f"代理已启动 http://127.0.0.1:{port}"}
+                "msg": f"代理已启动 http://{shown}:{port}"}
     except Exception as ex:
         log.error("[proxy] 启动失败: %s", ex)
         return {"ok": False, "pid": 0, "msg": f"启动失败：{ex}"}
@@ -1031,7 +1064,7 @@ def main(argv=None) -> int:
 
     out = []
     for e in entries:
-        if e["key"] in [s["key"] for s in seats]:
+        if a.inject and e["key"] in [s["key"] for s in seats]:
             ok, msg = verify_seat(e["key"], a.word)
             if not ok:
                 out.append({"key": e["key"], "ok": False, "error": "该席位未验证激活词：" + msg})

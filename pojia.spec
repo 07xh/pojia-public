@@ -1,4 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
+import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(SPECPATH)
@@ -13,8 +15,20 @@ FILES = (
     "selfheal.py",
     "pojia_proxy.py",
 )
+
+# 载荷打成单个 zip 再进 onefile：避免解包/清理 900+ 个小文件拖慢启动与退出
+_zip_dir = Path(tempfile.mkdtemp(prefix="pojia_build_"))
+PAYLOAD_ZIP = _zip_dir / "payloads.zip"
+if PAYLOAD_ZIP.exists():
+    PAYLOAD_ZIP.unlink()
+_payload_src = SRC / "payloads"
+with zipfile.ZipFile(str(PAYLOAD_ZIP), "w", zipfile.ZIP_DEFLATED) as zf:
+    for f in sorted(_payload_src.rglob("*")):
+        if f.is_file():
+            zf.write(str(f), f.relative_to(_payload_src).as_posix())
+
 datas = [(str(SRC / name), ".") for name in FILES]
-datas.append((str(SRC / "payloads"), "payloads"))
+datas.append((str(PAYLOAD_ZIP), "."))
 
 a = Analysis(
     [str(SRC / "app.py")],
@@ -42,6 +56,7 @@ a = Analysis(
         "subprocess",
         "datetime",
         "dataclasses",
+        "zipfile",
     ],
     hookspath=[],
     hooksconfig={},

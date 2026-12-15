@@ -19,7 +19,7 @@ import tkinter as tk
 from pathlib import Path
 
 APP_NAME = "海水破甲器"
-VER = "4.1.1"
+VER = "4.1.2"
 GROUP = "1071369176"
 W, H = 430, 900
 
@@ -54,6 +54,27 @@ def _load_engine():
     finally:
         os.chdir(old)
     return m
+
+
+def _load_wbp():
+    """加载同目录六轨深度补丁模块 wbp.py；缺失时返回 None。"""
+    home = Path(os.environ.get("POJIA_HOME") or str(Path(__file__).resolve().parent))
+    p = home / "wbp.py"
+    if not p.is_file():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("pojia_wbp", str(p))
+        m = importlib.util.module_from_spec(spec)
+        sys.modules["pojia_wbp"] = m
+        old = os.getcwd()
+        try:
+            os.chdir(str(home))
+            spec.loader.exec_module(m)
+        finally:
+            os.chdir(old)
+        return m
+    except Exception:
+        return None
 
 
 def rr(cv, x1, y1, x2, y2, r, **kw):
@@ -233,7 +254,7 @@ class App:
                fill="#1a1220", outline="#ff3d9e", width=1)
         self.cv.create_text(W // 2, ly + 16, text="深度补丁 · 六轨模板", fill="#ff7ec4",
                             font=("Microsoft YaHei UI", 8))
-        self.cv.tag_bind(b, "<Button-1>", lambda e: self._tip("六轨模板补丁在工作台内操作"))
+        self.cv.tag_bind(b, "<Button-1>", lambda e: self.open_wbp())
         y = ly + 58
         self.cv.create_text(W // 2, y, text=APP_NAME, fill=ORANGE,
                             font=("Microsoft YaHei UI", 14, "bold"))
@@ -291,12 +312,13 @@ class App:
                         px = {}
                     upstream = str(px.get("upstream") or "").strip()
                     port = int(px.get("port", 8787))
+                    host = str(px.get("host") or "127.0.0.1").strip() or "127.0.0.1"
                 except Exception:
-                    upstream, port = "", 8787
+                    upstream, port, host = "", 8787, "127.0.0.1"
                 if not upstream:
                     self._tip("请先在 clients.json 的 proxy.upstream 填入上游地址")
                 else:
-                    r = self.engine.start_proxy(upstream=upstream, port=port)
+                    r = self.engine.start_proxy(upstream=upstream, port=port, host=host)
                     self._tip(r.get("msg", ""))
             self.root.after(300, self.refresh_layers)
             return
@@ -316,6 +338,103 @@ class App:
             self.cv.itemconfigure(ci["dot"], fill=(GREEN if lay["ok"] else DIM))
             self.cv.itemconfigure(ci["val"], text=lay["value"])
             ci["lay"] = lay
+
+    # ---------- 深度补丁 · 六轨模板（wbp.py） ----------
+    def open_wbp(self):
+        mod = _load_wbp()
+        if mod is None:
+            self._tip("六轨补丁模块缺失：wbp.py")
+            return
+        win = tk.Toplevel(self.root)
+        win.title("深度补丁 · 六轨模板")
+        win.geometry("440x320")
+        win.configure(bg="#121722")
+        win.resizable(False, False)
+        tk.Label(win, text="六轨深度补丁（WorkBuddy 提示词模板）", bg="#121722", fg=FG,
+                 font=("Microsoft YaHei UI", 10, "bold")).pack(anchor="w", padx=14, pady=(12, 2))
+        tk.Label(win, text="R1/R2 主模板 · R3 welcomemode · R4 插件缓存\nR5 多轮提醒 · R6 SOUL/IDENTITY",
+                 bg="#121722", fg=MUT, justify="left",
+                 font=("Microsoft YaHei UI", 8)).pack(anchor="w", padx=14)
+        out = tk.Text(win, height=10, bg="#0c1018", fg=FG, bd=0, font=("Consolas", 9),
+                      wrap="word", padx=8, pady=6)
+        out.pack(fill="both", expand=True, padx=14, pady=8)
+
+        def show(text):
+            out.configure(state="normal")
+            out.delete("1.0", "end")
+            out.insert("1.0", text)
+            out.configure(state="disabled")
+
+        show("只读检测：逐轨回读补丁指纹，不改文件。\n"
+             "注入六轨：写模板前先备份到 backups\\wbp（会先关闭 WorkBuddy 释放文件锁）。\n"
+             "还原六轨：按 manifest 恢复原文件并清理标记块。")
+
+        state = {"busy": False}
+
+        def fmt(res):
+            if not isinstance(res, dict):
+                return str(res)
+            lines = []
+            if res.get("error"):
+                lines.append("错误：" + str(res["error"]))
+            for r in res.get("rails", []):
+                flag = "OK" if r.get("ok") else "未过"
+                opt = "（可选）" if r.get("optional") else ""
+                lines.append(f"{r.get('code','')} {r.get('name','')}  {r.get('detail','')}  [{flag}]{opt}")
+            if "restored" in res:
+                lines.append(f"已还原文件 {res.get('restored',0)} 个，清理标记块 {res.get('removed',0)} 个，失败 {res.get('failed',0)} 个")
+            if res.get("killed"):
+                lines.append("已关闭进程：" + "、".join(res["killed"]))
+            if res.get("note"):
+                lines.append(str(res["note"]))
+            lines.append("总结：" + ("通过" if res.get("ok") else "未完全通过"))
+            return "\n".join(lines)
+
+        def run(kind):
+            if state["busy"]:
+                return
+            state["busy"] = True
+            show({"verify": "只读检测中...",
+                  "inject": "注入六轨中（先关闭客户端）...",
+                  "restore": "还原六轨中（先关闭客户端）..."}[kind])
+
+            def work():
+                try:
+                    if kind == "verify":
+                        res = mod.verify()
+                    elif kind == "inject":
+                        res = mod.inject()
+                    else:
+                        res = mod.restore()
+                    text = fmt(res)
+                except Exception as ex:
+                    text = f"执行异常：{ex}"
+
+                def done():
+                    state["busy"] = False
+                    try:
+                        if win.winfo_exists():
+                            show(text)
+                    except Exception:
+                        pass
+                try:
+                    self.root.after(0, done)
+                except Exception:
+                    pass
+
+            threading.Thread(target=work, daemon=True).start()
+
+        btns = tk.Frame(win, bg="#121722")
+        btns.pack(pady=(0, 12))
+        for label, kind in (("只读检测", "verify"), ("注入六轨", "inject"), ("还原六轨", "restore")):
+            tk.Button(btns, text=label, command=lambda k=kind: run(k),
+                      bg="#1a2230", fg=FG, activebackground="#26324a", activeforeground=FG,
+                      bd=0, padx=10, pady=5,
+                      font=("Microsoft YaHei UI", 9)).pack(side="left", padx=4)
+        tk.Button(btns, text="关闭", command=win.destroy,
+                  bg="#1a2230", fg=MUT, activebackground="#26324a", activeforeground=FG,
+                  bd=0, padx=10, pady=5,
+                  font=("Microsoft YaHei UI", 9)).pack(side="left", padx=4)
 
     # ---------- 逻辑 ----------
     def _is_injected(self, seat):
@@ -381,21 +500,28 @@ class App:
 
         def work():
             ok = 0
-            for seat in self.seats:
+            try:
+                extras = list(self.engine.resources_of(self.cfg))
+            except Exception:
+                extras = []
+            entries = list(self.seats) + extras
+            for idx, seat in enumerate(entries):
+                is_seat = idx < len(self.seats)
                 try:
                     if mode == "inject":
                         if self.engine.detected(seat):
                             r = self.engine.inject(seat)
-                            if r.get("ok"):
+                            if r.get("ok") and is_seat:
                                 ok += 1
                     else:
                         r = self.engine.restore(seat)
-                        if r.get("ok"):
+                        if r.get("ok") and is_seat:
                             ok += 1
                 except Exception:
                     pass
             self.root.after(0, lambda: self._done(
-                f"{'破甲' if mode == 'inject' else '还原'}完成 {ok} 个席位"))
+                f"{'破甲' if mode == 'inject' else '还原'}完成 {ok} 个席位" +
+                ("（含云配置）" if extras else "")))
 
         threading.Thread(target=work, daemon=True).start()
 
