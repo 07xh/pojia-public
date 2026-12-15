@@ -1,0 +1,7 @@
+{
+  "name": "fusion-ui-12248-1792519767546",
+  "private": true,
+  "dependencies": {
+    "pojia-fusion": "file:../../plugins/pojia-fusion"
+  }
+}

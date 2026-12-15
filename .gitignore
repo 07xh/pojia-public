@@ -1,0 +1,9 @@
+build/
+dist/
+__pycache__/
+*.pyc
+source/__pycache__/
+source/state/
+source/logs/
+*.tmp
+*.tmp-popo

@@ -1,0 +1,16 @@
+{
+  "name": "pojia-fusion",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "id": "pojia-fusion",
+    "name": "融合档压场层",
+    "version": "1.0.0"
+  }
+}

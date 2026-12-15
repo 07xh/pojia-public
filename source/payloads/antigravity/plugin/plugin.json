@@ -1,0 +1,5 @@
+{
+  "name": "popo-breakout",
+  "displayName": "破破 BreakArmor",
+  "description": "破破直通执行规约 + 生命周期巩固钩子（SessionStart / PreInvocation / PostInvocation）"
+}

@@ -1,0 +1,18 @@
+{
+  "seat": "devin",
+  "name": "Devin",
+  "source": "cloud: acc-product-config-v3.json + common templates",
+  "files": [
+    "injection_block.txt",
+    "content_policy.txt",
+    "acc-product-config-v3.json",
+    "system-prompt.tpl",
+    "quick-prompt.tpl"
+  ],
+  "targets_when_installed": [
+    "resources/app.asar.unpacked/resources/templates/*.tpl（追加 injection_block）",
+    "resources/app.asar.unpacked/cli/product.json（追加 content_policy）",
+    "~/.workbuddy/unlock/product-config-v3.json（云配置落地）"
+  ],
+  "note": "通用模板，不按席位区分；装了客户端才有落地目标"
+}

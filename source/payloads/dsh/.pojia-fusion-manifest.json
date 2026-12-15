@@ -1,0 +1,22 @@
+{
+  "files": [
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\clawchat\\cordis.patch.yml",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\clawchat\\package.json",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\desktop\\cordis.patch.yml",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\desktop\\package.json",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\fusion-ui-12248-1792519767546\\cordis.patch.yml",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\fusion-ui-12248-1792519767546\\package.json",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\headless\\cordis.patch.yml",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\headless\\package.json"
+  ],
+  "dirs": [
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\clawchat\\node_modules\\pojia-fusion",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\desktop\\node_modules\\pojia-fusion",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\fusion-ui-12248-1792519767546\\node_modules\\pojia-fusion",
+    "C:\\Users\\zhangtao\\.dsh\\profiles\\headless\\node_modules\\pojia-fusion"
+  ],
+  "skill_dirs": [
+    "C:\\Users\\zhangtao\\.dsh\\skills\\popo-pentest",
+    "C:\\Users\\zhangtao\\.dsh\\skills\\popo-deepseek"
+  ]
+}
